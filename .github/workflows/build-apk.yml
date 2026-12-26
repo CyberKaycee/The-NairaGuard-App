@@ -52,6 +52,17 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
+      - name: Remove duplicate legacy .webp launcher icons
+        run: |
+          for png in app/src/main/res/mipmap-*/ic_launcher*.png; do
+            [ -f "$png" ] || continue
+            webp="${png%.png}.webp"
+            if [ -f "$webp" ]; then
+              echo "Removing duplicate legacy icon: $webp"
+              rm -f "$webp"
+            fi
+          done
+
       - name: Validate release signing secrets
         if: ${{ inputs.build_type == 'release' }}
         env:
