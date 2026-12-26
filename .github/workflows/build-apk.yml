@@ -52,7 +52,7 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Remove duplicate legacy .webp launcher icons
+      - name: Remove duplicate legacy icons and stale com.example package
         run: |
           for png in app/src/main/res/mipmap-*/ic_launcher*.png; do
             [ -f "$png" ] || continue
@@ -62,6 +62,14 @@ jobs:
               rm -f "$webp"
             fi
           done
+          if [ -d "app/src/main/java/com/nairaguard" ] && [ -d "app/src/main/java/com/example" ]; then
+            echo "Removing stale legacy package: app/src/main/java/com/example"
+            rm -rf "app/src/main/java/com/example"
+          fi
+          if [ -d "app/src/test/java/com/nairaguard" ] && [ -d "app/src/test/java/com/example" ]; then
+            echo "Removing stale legacy test package: app/src/test/java/com/example"
+            rm -rf "app/src/test/java/com/example"
+          fi
 
       - name: Validate release signing secrets
         if: ${{ inputs.build_type == 'release' }}
@@ -125,10 +133,19 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ ! -f ".env" ] && [ ! -f ".env.example" ]; then
+            echo "::warning::Neither .env nor .env.example found; BuildConfig.GEMINI_API_KEY may be missing."
+          fi
           set +e
           ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
           STATUS=${PIPESTATUS[0]}
           if [ "$STATUS" -ne 0 ]; then
+            KOTLIN_ERRS=$(grep -E "^e: " "$RUNNER_TEMP/gradle-build.log" | head -n 10 || true)
+            if [ -n "$KOTLIN_ERRS" ]; then
+              while IFS= read -r line; do
+                echo "::error::$line"
+              done <<< "$KOTLIN_ERRS"
+            fi
             SUMMARY=$(grep -A 4 -m 1 "What went wrong:" "$RUNNER_TEMP/gradle-build.log" | tr '\n' ' ' || true)
             if [ -n "$SUMMARY" ]; then
               echo "::error::Gradle release build failed: $SUMMARY"
