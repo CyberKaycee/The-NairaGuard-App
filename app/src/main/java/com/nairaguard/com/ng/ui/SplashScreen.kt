@@ -212,15 +212,6 @@ fun NairaGuardSplashScreen(
                             )
                     )
                 }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Text(
-                    text = "V1.19",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    color = Color(0xFF64748B)
-                )
             }
         }
     }
