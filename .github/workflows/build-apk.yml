@@ -68,7 +68,26 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
           set -euo pipefail
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$GITHUB_WORKSPACE/my-upload-key.jks"
+          python3 - <<'PY'
+          import base64, os, re, sys
+
+          raw = os.environ.get("KEYSTORE_BASE64", "")
+          cleaned = re.sub(r"\s+", "", raw)
+          print(f"Cleaned KEYSTORE_BASE64 length: {len(cleaned)} chars (mod 4 = {len(cleaned) % 4})")
+          bad = sorted(set(re.findall(r"[^A-Za-z0-9+/=]", cleaned)))
+          if bad:
+              print(f"::error::KEYSTORE_BASE64 contains invalid character(s): {bad}. Re-copy the full base64 string without extra text.")
+              sys.exit(1)
+          try:
+              data = base64.b64decode(cleaned, validate=True)
+          except Exception as exc:
+              print(f"::error::KEYSTORE_BASE64 could not be decoded ({exc}). It may have been truncated when copied on mobile—check the first/last characters and re-save it.")
+              sys.exit(1)
+          out_path = os.path.join(os.environ["GITHUB_WORKSPACE"], "my-upload-key.jks")
+          with open(out_path, "wb") as f:
+              f.write(data)
+          print(f"Decoded keystore size: {len(data)} bytes")
+          PY
           if [ ! -s "$GITHUB_WORKSPACE/my-upload-key.jks" ]; then
             echo "::error::Decoded keystore file is empty. Check KEYSTORE_BASE64."
             exit 1
