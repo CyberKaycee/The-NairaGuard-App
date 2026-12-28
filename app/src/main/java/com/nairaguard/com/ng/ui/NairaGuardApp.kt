@@ -48,9 +48,12 @@ import com.nairaguard.com.ng.data.*
 import com.nairaguard.com.ng.ui.theme.*
 import com.nairaguard.com.ng.api.SquadPayService
 import androidx.compose.ui.res.painterResource
+import com.nairaguard.com.ng.BuildConfig
 import com.nairaguard.com.ng.R
 import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
+
+val APP_VERSION: String = "V${BuildConfig.VERSION_NAME}"
 
 fun launchWhatsAppPriceReport(
     context: android.content.Context,
@@ -1180,7 +1183,7 @@ fun NairaGuardApp(viewModel: NairaGuardViewModel) {
                     modifier = Modifier.testTag("semantic_version_footer")
                 )
                 Text(
-                    text = "V1.0 (Beta)",
+                    text = APP_VERSION,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Normal,
                     color = Color.Gray,

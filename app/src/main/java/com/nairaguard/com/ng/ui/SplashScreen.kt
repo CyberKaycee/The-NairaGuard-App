@@ -1,21 +1,40 @@
 package com.nairaguard.com.ng.ui
 
-import androidx.compose.animation.core.*
+import android.provider.Settings
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,55 +47,118 @@ import kotlinx.coroutines.launch
 fun NairaGuardSplashScreen(
     onSplashFinished: () -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "halo_pulse")
-    
-    // Pulsing halo scale and alpha
-    val haloPulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "haloScale"
-    )
-    val haloPulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.65f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "haloAlpha"
-    )
+    val context = LocalContext.current
+    val density = LocalDensity.current
 
-    // Entrance animation states
-    val logoScale = remember { Animatable(0.4f) }
-    val logoAlpha = remember { Animatable(0f) }
-    val textAlpha = remember { Animatable(0f) }
-    val textOffsetY = remember { Animatable(20f) }
-    val progress = remember { Animatable(0f) }
+    // Respect Android system reduced-motion setting (equivalent to CSS prefers-reduced-motion)
+    val reduceMotion = remember(context) {
+        try {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: SecurityException) {
+            false
+        }
+    }
 
-    LaunchedEffect(Unit) {
+    // GPU-friendly entrance + one-time pulse/glow animation states
+    val logoScale = remember { Animatable(if (reduceMotion) 1f else 0.85f) }
+    val logoAlpha = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val haloScale = remember { Animatable(if (reduceMotion) 1.0f else 0.92f) }
+    val haloAlpha = remember { Animatable(if (reduceMotion) 0.30f else 0f) }
+    val textAlpha = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    val textOffsetYDp = remember { Animatable(if (reduceMotion) 0f else 14f) }
+    val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
+
+    LaunchedEffect(reduceMotion) {
         val startTime = System.currentTimeMillis()
-        // Run logo reveal & text entrance in parallel
-        launch {
-            logoAlpha.animateTo(1f, animationSpec = tween(500))
-            logoScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessLow
+
+        if (!reduceMotion) {
+            // Smooth 700ms ease-out entrance: fade-in + subtle scale-up (0.85 -> 1.0)
+            val entranceJob = launch {
+                launch {
+                    logoAlpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 700, easing = LinearOutSlowInEasing)
+                    )
+                }
+                launch {
+                    logoScale.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 700, easing = LinearOutSlowInEasing)
+                    )
+                }
+                launch {
+                    haloAlpha.animateTo(
+                        targetValue = 0.55f,
+                        animationSpec = tween(durationMillis = 700, easing = LinearOutSlowInEasing)
+                    )
+                }
+                launch {
+                    haloScale.animateTo(
+                        targetValue = 1.06f,
+                        animationSpec = tween(durationMillis = 700, easing = LinearOutSlowInEasing)
+                    )
+                }
+                launch {
+                    delay(180L)
+                    launch {
+                        textAlpha.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 520, easing = LinearOutSlowInEasing)
+                        )
+                    }
+                    launch {
+                        textOffsetYDp.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = 520, easing = LinearOutSlowInEasing)
+                        )
+                    }
+                }
+            }
+
+            // Progress bar animates smoothly across 4.8 seconds
+            launch {
+                progress.animateTo(1f, animationSpec = tween(4800, easing = LinearEasing))
+            }
+
+            // Gentle one-time pulse & glow settle after entrance completes
+            entranceJob.join()
+            launch {
+                logoScale.animateTo(
+                    targetValue = 1.045f,
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
                 )
-            )
-            textAlpha.animateTo(1f, animationSpec = tween(500))
-            textOffsetY.animateTo(0f, animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy))
+                logoScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 340, easing = LinearOutSlowInEasing)
+                )
+            }
+            launch {
+                haloScale.animateTo(
+                    targetValue = 1.14f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                )
+                haloScale.animateTo(
+                    targetValue = 1.0f,
+                    animationSpec = tween(durationMillis = 480, easing = LinearOutSlowInEasing)
+                )
+            }
+            launch {
+                haloAlpha.animateTo(
+                    targetValue = 0.65f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                )
+                haloAlpha.animateTo(
+                    targetValue = 0.30f,
+                    animationSpec = tween(durationMillis = 480, easing = LinearOutSlowInEasing)
+                )
+            }
         }
-        // Progress bar animates across 4.8 seconds
-        launch {
-            progress.animateTo(1f, animationSpec = tween(4800, easing = LinearEasing))
-        }
-        // Delay the load to the homepage / home screen by exactly 5 seconds
+
+        // Delay transition to the home screen by 5 seconds total
         val elapsed = System.currentTimeMillis() - startTime
         val remaining = (5000L - elapsed).coerceAtLeast(0L)
         delay(remaining)
@@ -107,12 +189,15 @@ fun NairaGuardSplashScreen(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(175.dp)
             ) {
-                // Expanding golden ash halo
+                // One-time golden ash glow halo (GPU-composited via graphicsLayer)
                 Box(
                     modifier = Modifier
                         .size(145.dp)
-                        .scale(haloPulseScale)
-                        .alpha(haloPulseAlpha)
+                        .graphicsLayer {
+                            scaleX = haloScale.value
+                            scaleY = haloScale.value
+                            alpha = haloAlpha.value
+                        }
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
@@ -125,27 +210,34 @@ fun NairaGuardSplashScreen(
                         )
                 )
 
-                // Secondary soft glow border
+                // Secondary soft glow border (GPU-composited via graphicsLayer)
                 Box(
                     modifier = Modifier
                         .size(125.dp)
-                        .scale(logoScale.value)
+                        .graphicsLayer {
+                            scaleX = logoScale.value
+                            scaleY = logoScale.value
+                            alpha = logoAlpha.value
+                        }
                         .clip(CircleShape)
                         .border(
                             width = 1.5.dp,
-                            color = Color(0xFFEAB308).copy(alpha = 0.4f * logoAlpha.value),
+                            color = Color(0xFFEAB308).copy(alpha = 0.4f),
                             shape = CircleShape
                         )
                 )
 
-                // Brand Shield Logo (from uploaded asset)
+                // Brand Shield Logo (from uploaded asset, GPU-composited via graphicsLayer)
                 Image(
                     painter = painterResource(id = R.drawable.ic_brand_logo),
                     contentDescription = "NairaGuard Logo",
                     modifier = Modifier
                         .size(110.dp)
-                        .scale(logoScale.value)
-                        .alpha(logoAlpha.value)
+                        .graphicsLayer {
+                            scaleX = logoScale.value
+                            scaleY = logoScale.value
+                            alpha = logoAlpha.value
+                        }
                 )
             }
 
@@ -154,9 +246,10 @@ fun NairaGuardSplashScreen(
             // Brand Typography
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .alpha(textAlpha.value)
-                    .offset(y = textOffsetY.value.dp)
+                modifier = Modifier.graphicsLayer {
+                    alpha = textAlpha.value
+                    translationY = with(density) { textOffsetYDp.value.dp.toPx() }
+                }
             ) {
                 // Naira in Ash/Gray and Guard in Yellow/Gold
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -178,7 +271,6 @@ fun NairaGuardSplashScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Replaced subtitle text with "Smarter Sales, Safer Margins" in lower text font size
                 Text(
                     text = "Smarter Sales, Safer Margins",
                     fontWeight = FontWeight.Medium,
